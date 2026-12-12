@@ -5,6 +5,7 @@ import { clearFirstLoad, clearPageCache, extractEmbeddedPayload, fetchPageDoc } 
 import { forgetRepoSummary, getRepoSummary } from "../src/adapters/repo.ts";
 import { getFileList } from "../src/adapters/repo-files.ts";
 import { getIssueList } from "../src/adapters/repo-issues.ts";
+import { mountRepoBlob } from "../src/views/repo-blob.ts";
 
 test("fetchPageDoc enforces origin, shares network fetches, and isolates DOM mutations", async (t) => {
   t.after(withDom());
@@ -28,6 +29,27 @@ test("fetchPageDoc enforces origin, shares network fetches, and isolates DOM mut
   assert.equal(calls, 1);
   assert.ok(doc2.querySelector("header.AppHeader"));
   assert.equal(doc2.querySelector("#keep")?.textContent, "hi");
+});
+
+test("blob navigation keeps case-sensitive refs and file names separate in the page cache", async (t) => {
+  t.after(withDom());
+  t.after(clearPageCache);
+  const fetchPage = t.mock.method(globalThis, "fetch", async (url) => {
+    const [, , , , ref, path] = new URL(url).pathname.split("/");
+    const embedded = JSON.stringify({
+      payload: {
+        codeViewBlobLayoutRoute: { refInfo: { name: ref }, path, blob: {} },
+        "codeViewBlobLayoutRoute.StyledBlob": { rawLines: [`${ref}/${path}`] },
+      },
+    });
+    return new Response(`<script type="application/json" data-target="react-app.embeddedData">${embedded}</script>`);
+  });
+
+  for (const refAndPath of ["Main/README.txt", "main/README.txt", "main/readme.txt", "Main/README.txt"]) {
+    await mountRepoBlob("Octocat", "App", refAndPath);
+    assert.equal(document.querySelector(".oldgh-repo-blob__code")?.textContent, refAndPath);
+  }
+  assert.equal(fetchPage.mock.callCount(), 3);
 });
 
 test("extractEmbeddedPayload throws clear failure when missing or malformed", (t) => {

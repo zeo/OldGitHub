@@ -1,3 +1,4 @@
+import { TOP_LEVEL_NON_REPO } from "@/router/resolve";
 import { AdapterFailure } from "./index";
 
 const TTL_MS = 30_000;
@@ -10,7 +11,16 @@ function normalizedUrl(url: string): string {
   const u = new URL(url, "https://github.com");
   u.hash = "";
   u.searchParams.sort();
-  return u.href.toLowerCase();
+  // Only GitHub logins and repository names are case-insensitive.
+  // Refs, file paths and opaque query values (e.g. cursors) must stay distinct.
+  const parts = u.pathname.split("/");
+  const owner = parts[1]?.toLowerCase();
+  if (owner && !TOP_LEVEL_NON_REPO.has(owner)) {
+    parts[1] = owner;
+    if (parts[2]) parts[2] = parts[2].toLowerCase();
+    u.pathname = parts.join("/");
+  }
+  return u.href;
 }
 
 // the hard-loaded document already is the html the first adapter would fetch for this url

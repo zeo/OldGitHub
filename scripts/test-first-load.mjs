@@ -22,6 +22,13 @@ test("hands the hard-loaded html to the first matching request only", (t) => {
   assert.equal(takeFirstLoad("https://github.com/octocat?from=2025-12-01&tab=repositories"), null);
 });
 
+test("matches the hard-loaded page without folding query or path case", (t) => {
+  load(t, "https://github.com/Octocat/App/blob/Feature/A.txt?after=AbC&plain=1#L4", "<html>blob</html>");
+  assert.equal(takeFirstLoad("/octocat/app/blob/feature/A.txt?after=AbC&plain=1"), null);
+  assert.equal(takeFirstLoad("/octocat/app/blob/Feature/A.txt?after=abc&plain=1"), null);
+  assert.equal(takeFirstLoad("/octocat/app/blob/Feature/A.txt?plain=1&after=AbC"), "<html>blob</html>");
+});
+
 test("ignores requests for a different url", (t) => {
   load(t, "https://github.com/octocat/hello", "<html>repo</html>");
   assert.equal(takeFirstLoad("https://github.com/octocat/hello/issues"), null);
