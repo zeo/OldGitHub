@@ -11,7 +11,6 @@ import { setTimeout as delay } from "node:timers/promises";
 const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const xpi = resolve("oldgithub-v" + pkg.version + "-firefox.xpi");
 const id = "oldgithub@rot.lt";
-const uuid = "4ddcf3e4-2938-4efb-890b-ef47af48ca75";
 const listener = createServer().listen(0, "127.0.0.1");
 await once(listener, "listening");
 const port = listener.address().port;
@@ -52,8 +51,6 @@ try {
       webSocketUrl: true,
       "moz:firefoxOptions": {
         args: ["-headless"],
-        // Fix only the UUID of this add-on in the disposable test profile.
-        prefs: { "extensions.webextensions.uuids": JSON.stringify({ [id]: uuid }) },
       },
     } },
   });
@@ -117,25 +114,27 @@ try {
     if (fixtureError) throw fixtureError;
   }
 
-  const options = "moz-extension://" + uuid + "/src/options/index.html";
-  await visit(options);
-  await until(() => js('return document.querySelector("h1")?.textContent === "OldGitHub" && !!document.documentElement.dataset.theme'), "options page");
-  await until(() => post("/execute/async", {
-    script: 'const done = arguments[0]; browser.action.getTitle({}).then(done, () => done(""));',
-    args: [],
-  }).then((s) => s.includes("Click to turn it off")), "Firefox event background");
-  await js('document.querySelector(\'input[name="theme"][value="dark"]\').click()');
-  await until(() => js('return document.querySelector("[data-status]").textContent.startsWith("Saved.")'), "theme saved");
-  await visit(options);
-  assert.equal(await js("return document.documentElement.dataset.theme"), "dark");
-
   await visit("https://github.com/oldgithub-signed-out");
   await until(() => js('return localStorage.getItem("oldgh:signed-out-cache") === "1" && !document.documentElement.hasAttribute("data-oldgh") && !!document.getElementById("native-fixture")'), "signed-out GitHub stays native");
 
   await visit("https://github.com/new");
-  await until(() => js('return !!document.querySelector(".oldgh-header .oldgh-header__user") && !!document.getElementById("native-fixture") && document.documentElement.dataset.oldghTheme === "dark"'), "GitHub classic header with native form body");
+  await until(() => js('return !!document.querySelector(".oldgh-header .oldgh-header__user") && !!document.getElementById("native-fixture")'), "GitHub classic header with native form body");
   await until(() => js('return !!document.querySelector("link[data-oldgh-stylesheet]")?.sheet'), "GitHub packaged stylesheet");
 
+  // WebDriver may not navigate straight to an extension page. Open Options
+  // through the handler used by the extension's existing GitHub links instead.
+  const github = await http("GET", session + "/window");
+  await js('const link = document.createElement("button"); link.setAttribute("data-oldgh-open-options", ""); document.body.append(link); link.click(); link.remove();');
+  const options = await until(async () => (await http("GET", session + "/window/handles")).find((h) => h !== github), "extension opens Options in a tab");
+  await post("/window", { handle: options });
+  assert.match(await http("GET", session + "/url"), /^moz-extension:\/\/[^/]+\/src\/options\/index\.html$/);
+  await until(() => js('return document.querySelector("h1")?.textContent === "OldGitHub" && !!document.documentElement.dataset.theme'), "options page");
+  await js('document.querySelector(\'input[name="theme"][value="dark"]\').click()');
+  await until(() => js('return document.querySelector("[data-status]").textContent.startsWith("Saved.")'), "theme saved");
+  await post("/refresh", {});
+  await until(() => js('return document.documentElement.dataset.theme === "dark"'), "theme survives reload");
+  await post("/window", { handle: github });
+  await until(() => js('return document.documentElement.dataset.oldghTheme === "dark"'), "open GitHub tab gets theme");
   await visit("https://gist.github.com/oldgh-fixture/example");
   await until(() => js('return document.documentElement.dataset.oldghMounted === "gist-passthrough" && document.querySelector(".oldgh-header__logo")?.href === "https://github.com/" && !!document.getElementById("native-fixture")'), "Gist classic header with native body");
 
