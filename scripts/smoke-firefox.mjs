@@ -124,14 +124,14 @@ try {
   // WebDriver may not navigate straight to an extension page. Open Options
   // through the handler used by the extension's existing GitHub links instead.
   const github = await http("GET", session + "/window");
-  await js('const link = document.createElement("button"); link.setAttribute("data-oldgh-open-options", ""); document.body.append(link); link.click(); link.remove();');
+  await until(() => js('if (!document.body || !document.querySelector(".oldgh-header__user")) return false; const link = document.createElement("button"); link.setAttribute("data-oldgh-open-options", ""); document.body.append(link); link.click(); link.remove(); return true;'), "GitHub menu is ready to open Options");
   const options = await until(async () => (await http("GET", session + "/window/handles")).find((h) => h !== github), "extension opens Options in a tab");
   await post("/window", { handle: options });
-  assert.match(await http("GET", session + "/url"), /^moz-extension:\/\/[^/]+\/src\/options\/index\.html$/);
+  await until(async () => /^moz-extension:\/\/[^/]+\/src\/options\/index\.html$/.test(await http("GET", session + "/url")), "Firefox Options route");
   // Don't inject automation into a privileged moz-extension page. Use the
   // public-facing theme menu in the content script and then reopen the fixture.
   await post("/window", { handle: github });
-  await js('const menu = document.querySelector("[data-oldgh-theme-menu]"); menu.open = true; menu.querySelector(\'button[data-theme="dark"]\').click();');
+  await until(() => js('const menu = document.querySelector("[data-oldgh-theme-menu]"); const button = menu?.querySelector(\'button[data-theme="dark"]\'); if (!button) return false; menu.open = true; button.click(); return true;'), "GitHub theme menu is ready");
   await until(() => js('return document.documentElement.dataset.oldghTheme === "dark"'), "dark theme applied");
   await visit("https://github.com/new");
   await until(() => js('return document.documentElement.dataset.oldghTheme === "dark" && !!document.querySelector(".oldgh-header__logo")'), "theme survives reload");
