@@ -66,6 +66,18 @@ test("manifest config and built dist artifacts are coherent", () => {
   const manifest = buildManifest("production");
   assert.ok(manifest.web_accessible_resources?.[0]?.resources.includes("styles/2013.css"));
 
+  const firefox = buildManifest("production", "firefox");
+  assert.deepEqual(manifest.background, { service_worker: "serviceWorker.js", type: "module" });
+  assert.deepEqual(firefox.background, { scripts: ["background.js"], type: "module" });
+  assert.equal(firefox.browser_specific_settings?.gecko.id, "oldgithub@rot.lt");
+  assert.equal(firefox.browser_specific_settings?.gecko.strict_min_version, "140.0");
+  assert.equal(firefox.minimum_chrome_version, undefined);
+  assert.deepEqual(firefox.permissions, manifest.permissions);
+  assert.deepEqual(firefox.host_permissions, manifest.host_permissions);
+  assert.deepEqual(firefox.content_scripts, manifest.content_scripts);
+  assert.deepEqual(firefox.web_accessible_resources, manifest.web_accessible_resources);
+  assert.ok(!firefox.host_permissions.some((host) => host.includes("localhost")));
+
   const distManifestPath = path.resolve("dist/manifest.json");
   if (!fs.existsSync(distManifestPath)) return;
   const built = JSON.parse(fs.readFileSync(distManifestPath, "utf8"));

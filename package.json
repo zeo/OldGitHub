@@ -18,8 +18,10 @@
     "dev:build": "vite build --watch --mode development",
     "dev:reload": "node scripts/dev-reload.mjs",
     "build": "vite build",
+    "build:firefox": "npm run build:icons && vite build --mode firefox",
     "lint": "oxlint src scripts",
     "pack": "npm run typecheck && npm run lint && npm test && npm run build && node scripts/pack.mjs",
+    "pack:firefox": "npm run typecheck && npm run lint && npm test && npm run build:firefox && node scripts/pack.mjs firefox",
     "test": "node --import ./scripts/register-ts.mjs --test \"scripts/test-*.mjs\"",
     "test:watch": "node --import ./scripts/register-ts.mjs --test --watch \"scripts/test-*.mjs\"",
     "typecheck": "tsc --noEmit"

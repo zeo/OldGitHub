@@ -1,4 +1,4 @@
-// produce oldgithub-v<version>.zip from dist/ for chrome web store upload.
+// Package the Chromium ZIP or unsigned Firefox XPI from its own production build.
 // zero-dep: writes a stored+deflated zip with central-directory by hand.
 
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -8,9 +8,14 @@ import { deflateRawSync, crc32 as zlibCrc32 } from "node:zlib";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
-const distDir = resolve(root, "dist");
+const target = process.argv[2] ?? "chromium";
+if (process.argv.length > 3 || !["chromium", "firefox"].includes(target)) {
+  fail("expected chromium or firefox");
+}
+const isFirefox = target === "firefox";
+const distDir = resolve(root, isFirefox ? "dist-firefox" : "dist");
 const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
-const outName = `oldgithub-v${pkg.version}.zip`;
+const outName = isFirefox ? `oldgithub-v${pkg.version}-firefox.xpi` : `oldgithub-v${pkg.version}.zip`;
 const outPath = resolve(root, outName);
 
 function walk(dir) {
@@ -40,13 +45,13 @@ function fail(message) {
 }
 
 function validateDist(files) {
-  if (files.length === 0) fail("dist/ is empty: run `npm run build` first.");
+  if (files.length === 0) fail("build output is empty: run the selected production build first.");
   const relFiles = files.map(toZipName);
   const mapFiles = relFiles.filter((name) => name.endsWith(".map"));
   if (mapFiles.length > 0) fail(`sourcemaps found in dist/: ${mapFiles.join(", ")}`);
 
   const manifestPath = resolve(distDir, "manifest.json");
-  if (!existsSync(manifestPath)) fail("dist/manifest.json is missing.");
+  if (!existsSync(manifestPath)) fail("manifest.json is missing from the build.");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   if (manifest.version !== pkg.version) {
     fail(`manifest version ${manifest.version} does not match package.json ${pkg.version}`);
@@ -59,7 +64,19 @@ function validateDist(files) {
   const requiredPaths = [];
   if (manifest.icons) requiredPaths.push(...Object.values(manifest.icons));
   if (manifest.action?.default_icon) requiredPaths.push(...Object.values(manifest.action.default_icon));
-  if (manifest.background?.service_worker) requiredPaths.push(manifest.background.service_worker);
+  if (isFirefox) {
+    if (manifest.background?.service_worker || !manifest.background?.scripts?.length ||
+        manifest.background.type !== "module" || !manifest.browser_specific_settings?.gecko?.id ||
+        manifest.minimum_chrome_version) {
+      fail("Firefox package needs its module background page and Gecko ID, not a Chrome worker.");
+    }
+    requiredPaths.push(...manifest.background.scripts);
+  } else {
+    if (!manifest.background?.service_worker || manifest.background.scripts || manifest.browser_specific_settings) {
+      fail("Chromium package needs only its extension service worker.");
+    }
+    requiredPaths.push(manifest.background.service_worker);
+  }
   if (manifest.options_ui?.page) requiredPaths.push(manifest.options_ui.page);
   for (const cs of manifest.content_scripts ?? []) {
     if (Array.isArray(cs.js)) requiredPaths.push(...cs.js);
@@ -82,7 +99,7 @@ function validateDist(files) {
   }
 }
 
-if (!existsSync(distDir)) fail("dist/ does not exist: run `npm run build` first.");
+if (!existsSync(distDir)) fail("output directory does not exist: run the selected production build first.");
 const files = walk(distDir);
 validateDist(files);
 

@@ -167,7 +167,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 // prerender and instant pages swap the tab id under a loaded page
-chrome.tabs.onReplaced.addListener((added, removed) => {
+chrome.tabs.onReplaced?.addListener((added, removed) => {
   void runQueued(async () => {
     const state = await stateReady;
     const nativeTabs = state.nativeTabs.includes(removed)

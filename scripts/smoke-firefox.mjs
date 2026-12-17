@@ -1,0 +1,150 @@
+// Load the exact XPI using the same unsigned temporary-install path as about:debugging.
+// All GitHub pages below are synthetic responses intercepted by the test browser.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+const xpi = resolve("oldgithub-v" + pkg.version + "-firefox.xpi");
+const id = "oldgithub@rot.lt";
+const uuid = "4ddcf3e4-2938-4efb-890b-ef47af48ca75";
+const listener = createServer().listen(0, "127.0.0.1");
+await once(listener, "listening");
+const port = listener.address().port;
+await new Promise((ok) => listener.close(ok));
+const driver = spawn("geckodriver", ["--host", "127.0.0.1", "--port", String(port)]);
+driver.stdout.pipe(process.stdout);
+driver.stderr.pipe(process.stderr);
+
+const http = async (method, path, body) => {
+  const r = await fetch("http://127.0.0.1:" + port + path, {
+    method,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { "content-type": "application/json" },
+    signal: AbortSignal.timeout(60000),
+  });
+  const reply = (await r.json()).value;
+  if (!r.ok) throw new Error(method + " " + path + ": " + JSON.stringify(reply));
+  return reply;
+};
+async function until(get, what, ms = 10000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const value = await get();
+    if (value) return value;
+    await delay(50);
+  }
+  throw new Error("Timed out waiting for " + what);
+}
+
+let session;
+let socket;
+try {
+  await until(() => http("GET", "/status").then((s) => s.ready, () => false), "geckodriver");
+  const started = await http("POST", "/session", {
+    capabilities: { alwaysMatch: {
+      browserName: "firefox",
+      acceptInsecureCerts: false,
+      webSocketUrl: true,
+      "moz:firefoxOptions": {
+        args: ["-headless"],
+        // Fix only the UUID of this add-on in the disposable test profile.
+        prefs: { "extensions.webextensions.uuids": JSON.stringify({ [id]: uuid }) },
+      },
+    } },
+  });
+  session = "/session/" + started.sessionId;
+  console.log("Firefox", started.capabilities.browserVersion);
+  const post = (path, body) => http("POST", session + path, body);
+  const js = (script) => post("/execute/sync", { script, args: [] });
+  const installed = await post("/moz/addon/install", { path: xpi, temporary: true });
+  assert.equal(installed, id);
+
+  socket = new WebSocket(started.capabilities.webSocketUrl);
+  await once(socket, "open");
+  let next = 0;
+  let fixtureError;
+  const replies = new Map();
+  const bidi = (method, params) => new Promise((ok, fail) => {
+    const message = ++next;
+    const timeout = setTimeout(() => {
+      replies.delete(message);
+      fail(new Error("BiDi timed out: " + method));
+    }, 10000);
+    replies.set(message, { ok, fail, timeout });
+    socket.send(JSON.stringify({ id: message, method, params }));
+  });
+  socket.addEventListener("message", ({ data }) => {
+    const msg = JSON.parse(data);
+    const pending = replies.get(msg.id);
+    if (pending) {
+      replies.delete(msg.id);
+      clearTimeout(pending.timeout);
+      if (msg.type === "error") pending.fail(new Error(JSON.stringify(msg)));
+      else pending.ok(msg.result);
+    }
+    if (msg.method !== "network.beforeRequestSent" || !msg.params.isBlocked) return;
+    const { request } = msg.params;
+    const { hostname, pathname } = new URL(request.url);
+    const page = ["/oldgithub-signed-out", "/new", "/oldgh-fixture/example"].includes(pathname);
+    const body = page
+      ? '<!doctype html><meta charset="utf-8">' +
+        (pathname === "/oldgithub-signed-out" ? "" : '<meta name="user-login" content="oldgh-fixture">') +
+        '<title>Fixture</title><body><main id="native-fixture">Native page</main></body>'
+      : 'Not found in fixture: ' + hostname + pathname;
+    void bidi("network.provideResponse", {
+      request: request.request,
+      statusCode: page ? 200 : 404,
+      headers: [{ name: "content-type", value: { type: "string", value: "text/html; charset=utf-8" } }],
+      body: { type: "string", value: body },
+    }).catch((e) => { fixtureError = e; });
+  });
+  await bidi("session.subscribe", { events: ["network.beforeRequestSent"] });
+  await bidi("network.addIntercept", {
+    phases: ["beforeRequestSent"],
+    urlPatterns: ["github.com", "gist.github.com", "api.github.com", "github.githubassets.com"].map((hostname) => ({
+      type: "pattern", protocol: "https", hostname,
+    })),
+  });
+
+  async function visit(url) {
+    if (fixtureError) throw fixtureError;
+    await post("/url", { url });
+    if (fixtureError) throw fixtureError;
+  }
+
+  const options = "moz-extension://" + uuid + "/src/options/index.html";
+  await visit(options);
+  await until(() => js('return document.querySelector("h1")?.textContent === "OldGitHub" && !!document.documentElement.dataset.theme'), "options page");
+  await until(() => post("/execute/async", {
+    script: 'const done = arguments[0]; browser.action.getTitle({}).then(done, () => done(""));',
+    args: [],
+  }).then((s) => s.includes("Click to turn it off")), "Firefox event background");
+  await js('document.querySelector(\'input[name="theme"][value="dark"]\').click()');
+  await until(() => js('return document.querySelector("[data-status]").textContent.startsWith("Saved.")'), "theme saved");
+  await visit(options);
+  assert.equal(await js("return document.documentElement.dataset.theme"), "dark");
+
+  await visit("https://github.com/oldgithub-signed-out");
+  await until(() => js('return localStorage.getItem("oldgh:signed-out-cache") === "1" && !document.documentElement.hasAttribute("data-oldgh") && !!document.getElementById("native-fixture")'), "signed-out GitHub stays native");
+
+  await visit("https://github.com/new");
+  await until(() => js('return !!document.querySelector(".oldgh-header .oldgh-header__user") && !!document.getElementById("native-fixture") && document.documentElement.dataset.oldghTheme === "dark"'), "GitHub classic header with native form body");
+  await until(() => js('return !!document.querySelector("link[data-oldgh-stylesheet]")?.sheet'), "GitHub packaged stylesheet");
+
+  await visit("https://gist.github.com/oldgh-fixture/example");
+  await until(() => js('return document.documentElement.dataset.oldghMounted === "gist-passthrough" && document.querySelector(".oldgh-header__logo")?.href === "https://github.com/" && !!document.getElementById("native-fixture")'), "Gist classic header with native body");
+
+  await post("/moz/addon/uninstall", { id });
+  await visit("https://github.com/new");
+  assert.equal(await js('return !!document.querySelector(".oldgh-header")'), false);
+  console.log("Firefox temporarily installed exact XPI; background, settings, signed-out safety, GitHub and Gist passed.");
+} finally {
+  socket?.close();
+  if (session) await http("DELETE", session).catch(() => undefined);
+  driver.kill();
+}

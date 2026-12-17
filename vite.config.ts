@@ -1,13 +1,13 @@
 /// <reference types="node" />
 import { defineConfig, normalizePath, type Plugin } from "vite";
 import { resolve } from "node:path";
-import { buildManifest } from "./src/manifest.config";
+import { buildManifest, type BrowserTarget } from "./src/manifest.config";
 
 const contentEntry = resolve(import.meta.dirname, "src/content/index.ts");
 const backgroundEntry = resolve(import.meta.dirname, "src/background/service-worker.ts");
 const cssEntry = resolve(import.meta.dirname, "src/styles/2013.css");
 
-function extensionManifest(mode: "development" | "production"): Plugin {
+function extensionManifest(mode: "development" | "production", target: BrowserTarget): Plugin {
   return {
     name: "oldgithub-manifest",
     generateBundle(_, bundle) {
@@ -26,17 +26,15 @@ function extensionManifest(mode: "development" | "production"): Plugin {
       this.emitFile({
         type: "asset",
         fileName: "src/content/index.js",
-        source: `(async()=>{await import(chrome.runtime.getURL(${JSON.stringify(content.fileName)}))})();`,
+        source: `(async()=>{await import(${target === "firefox" ? "browser" : "chrome"}.runtime.getURL(${JSON.stringify(content.fileName)}))})();`,
       });
       this.emitFile({
         type: "asset",
-        fileName: "serviceWorker.js",
+        fileName: target === "firefox" ? "background.js" : "serviceWorker.js",
         source: `import ${JSON.stringify(`/${background.fileName}`)};`,
       });
 
-      const manifest = buildManifest(mode);
-      manifest.background!.service_worker = "serviceWorker.js";
-      manifest.content_scripts![0]!.js = ["src/content/index.js"];
+      const manifest = buildManifest(mode, target);
       this.emitFile({
         type: "asset",
         fileName: "manifest.json",
@@ -46,32 +44,39 @@ function extensionManifest(mode: "development" | "production"): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => ({
-  resolve: {
-    alias: {
-      "@": resolve(import.meta.dirname, "src"),
-    },
-  },
-  plugins: [extensionManifest(mode === "development" ? "development" : "production")],
-  build: {
-    target: "chrome110",
-    minify: mode === "production",
-    cssMinify: mode === "production" ? "lightningcss" : false,
-    sourcemap: mode === "development",
-    emptyOutDir: true,
-    rolldownOptions: {
-      input: {
-        options: resolve(import.meta.dirname, "src/options/index.html"),
-        content: contentEntry,
-        background: backgroundEntry,
-        "styles/2013": cssEntry,
-      },
-      output: {
-        assetFileNames: (assetInfo) =>
-          assetInfo.names?.includes("2013.css") || assetInfo.originalFileNames?.some((n) => n.endsWith("styles/2013.css"))
-            ? "styles/2013.css"
-            : "assets/[name]-[hash][extname]",
+export default defineConfig(({ mode }) => {
+  const target = mode === "firefox" ? "firefox" : "chromium";
+  const isDev = mode === "development";
+  return {
+    resolve: {
+      alias: {
+        "@": resolve(import.meta.dirname, "src"),
       },
     },
-  },
-}));
+    // Firefox exposes promise-based WebExtension APIs through the browser namespace.
+    define: target === "firefox" ? { chrome: "browser" } : {},
+    plugins: [extensionManifest(isDev ? "development" : "production", target)],
+    build: {
+      target: target === "firefox" ? "firefox140" : "chrome110",
+      outDir: target === "firefox" ? "dist-firefox" : "dist",
+      minify: !isDev,
+      cssMinify: isDev ? false : "lightningcss",
+      sourcemap: isDev,
+      emptyOutDir: true,
+      rolldownOptions: {
+        input: {
+          options: resolve(import.meta.dirname, "src/options/index.html"),
+          content: contentEntry,
+          background: backgroundEntry,
+          "styles/2013": cssEntry,
+        },
+        output: {
+          assetFileNames: (assetInfo) =>
+            assetInfo.names?.includes("2013.css") || assetInfo.originalFileNames?.some((n) => n.endsWith("styles/2013.css"))
+              ? "styles/2013.css"
+              : "assets/[name]-[hash][extname]",
+        },
+      },
+    },
+  };
+});

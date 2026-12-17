@@ -5,12 +5,18 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -20,3 +26,60 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: node scripts/pack.mjs
+      - run: npm run build:firefox
+      - run: node scripts/pack.mjs firefox
+      - name: Test the packaged extension in Firefox
+        run: node scripts/smoke-firefox.mjs
+      - name: Save tested release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: oldgithub-packages
+          path: |
+            oldgithub-v*.zip
+            oldgithub-v*-firefox.xpi
+          if-no-files-found: error
+
+  release-v1-2-0:
+    # One release only, following an explicit, reviewed main-branch release commit.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish OldGitHub v1.2.0'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency: oldgithub-release-v1.2.0
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: oldgithub-packages
+      - name: Publish tested archives at this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: zeo/OldGitHub
+        run: |
+          test -s oldgithub-v1.2.0.zip
+          test -s oldgithub-v1.2.0-firefox.xpi
+          test "$(unzip -p oldgithub-v1.2.0-firefox.xpi manifest.json | jq -r '.version')" = 1.2.0
+          sha256sum oldgithub-v1.2.0.zip oldgithub-v1.2.0-firefox.xpi > SHA256SUMS.txt
+          current=$(gh api repos/zeo/OldGitHub/git/ref/tags/v1.2.0 --jq .object.sha 2>/dev/null || true)
+          if [ -z "$current" ]; then
+            gh api --method POST repos/zeo/OldGitHub/git/refs -f ref=refs/tags/v1.2.0 -f sha="$GITHUB_SHA" --silent
+          else
+            test "$current" = "$GITHUB_SHA"
+          fi
+          cat > notes.md <<'NOTES'
+          This release adds a desktop Firefox build. The Chromium ZIP remains available.
+
+          ### Firefox 140 or newer
+
+          1. Download `oldgithub-v1.2.0-firefox.xpi` below and save the file.
+          2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the downloaded `.xpi`.
+          3. Open or refresh GitHub while signed in. Pin OldGitHub from the Extensions menu to use its on/off toggle.
+
+          This GitHub download is unsigned. Firefox removes it when you quit or restart; repeat step 2 to load it again. No browser settings need to change.
+
+          ### Chromium
+
+          Unzip `oldgithub-v1.2.0.zip`; open `chrome://extensions`, turn on **Developer mode**, and use **Load unpacked** to select the extracted folder.
+          NOTES
+          gh release create v1.2.0 --verify-tag --title 'OldGitHub v1.2.0' --notes-file notes.md oldgithub-v1.2.0.zip oldgithub-v1.2.0-firefox.xpi SHA256SUMS.txt

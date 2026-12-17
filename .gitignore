@@ -22,3 +22,7 @@ oldgithub-v*.zip
 
 # private working notes — never commit
 docs/
+
+# Firefox build and unsigned distributable
+dist-firefox/
+oldgithub-*-firefox.xpi

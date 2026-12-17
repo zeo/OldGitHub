@@ -1,6 +1,6 @@
 # OldGitHub
 
-The 2012-2013 GitHub layout, rebuilt as a Chrome extension.
+The 2012-2013 GitHub layout, rebuilt as a Chromium and Firefox extension.
 
 <p align="center">
   <img src=".github/screenshot-dark.jpg" width="49%" alt="OldGitHub - dark theme" />
@@ -11,6 +11,8 @@ Re-skins `github.com` (and the header on `gist.github.com`) in the classic 2013 
 
 ## Install
 
+### Chrome and Chromium
+
 [Install OldGitHub from the Chrome Web Store](https://chromewebstore.google.com/detail/oldgithub/fngbdioldibhjiefnjlilndhmgpanhck), or build it locally (requires Node `>=22.12.0`):
 
 ```sh
@@ -18,6 +20,14 @@ npm install && npm run build
 ```
 
 Load `dist/` in Chrome via `chrome://extensions` -> "Load unpacked".
+
+### Firefox (desktop, version 140 or newer)
+
+1. Download the `-firefox.xpi` file from the [GitHub release](https://github.com/zeo/OldGitHub/releases/tag/v1.2.0). Save it as a file; don’t try to install it by opening the download.
+2. In Firefox, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the downloaded `.xpi`.
+3. Open or refresh GitHub while signed in. Pin OldGitHub from the Extensions menu if you want its toolbar toggle. Settings are available from the add-on’s menu.
+
+The GitHub download is unsigned. Firefox removes it on restart; repeat step 2 after reopening Firefox. Signed-out pages remain native. No browser settings need to change.
 
 ## Themed
 
@@ -32,7 +42,8 @@ npm run dev          # vite watch into dist/ plus the reload server on localhost
 npm run typecheck    # tsc --noEmit
 npm run lint         # oxlint src scripts
 npm test             # run isolated test suites via node --test
-npm run pack         # typecheck, lint, test, build, validate dist/, and zip for store upload
+npm run pack         # check, build, and package the Chromium ZIP
+npm run pack:firefox # check, build, and package the unsigned Firefox XPI
 ```
 
 The dev build adds `http://localhost:7878/*` plus a background poller that reloads the extension on rebuild. `npm run build` strips both.
