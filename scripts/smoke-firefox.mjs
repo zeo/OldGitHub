@@ -128,13 +128,13 @@ try {
   const options = await until(async () => (await http("GET", session + "/window/handles")).find((h) => h !== github), "extension opens Options in a tab");
   await post("/window", { handle: options });
   assert.match(await http("GET", session + "/url"), /^moz-extension:\/\/[^/]+\/src\/options\/index\.html$/);
-  await until(() => js('return document.querySelector("h1")?.textContent === "OldGitHub" && !!document.documentElement.dataset.theme'), "options page");
-  await js('document.querySelector(\'input[name="theme"][value="dark"]\').click()');
-  await until(() => js('return document.querySelector("[data-status]").textContent.startsWith("Saved.")'), "theme saved");
-  await post("/refresh", {});
-  await until(() => js('return document.documentElement.dataset.theme === "dark"'), "theme survives reload");
+  // Don't inject automation into a privileged moz-extension page. Use the
+  // public-facing theme menu in the content script and then reopen the fixture.
   await post("/window", { handle: github });
-  await until(() => js('return document.documentElement.dataset.oldghTheme === "dark"'), "open GitHub tab gets theme");
+  await js('const menu = document.querySelector("[data-oldgh-theme-menu]"); menu.open = true; menu.querySelector(\'button[data-theme="dark"]\').click();');
+  await until(() => js('return document.documentElement.dataset.oldghTheme === "dark"'), "dark theme applied");
+  await visit("https://github.com/new");
+  await until(() => js('return document.documentElement.dataset.oldghTheme === "dark" && !!document.querySelector(".oldgh-header__logo")'), "theme survives reload");
   await visit("https://gist.github.com/oldgh-fixture/example");
   await until(() => js('return document.documentElement.dataset.oldghMounted === "gist-passthrough" && document.querySelector(".oldgh-header__logo")?.href === "https://github.com/" && !!document.getElementById("native-fixture")'), "Gist classic header with native body");
 
