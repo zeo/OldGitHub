@@ -73,10 +73,16 @@ jobs:
           done
           sha256sum oldgithub-v1.2.0.zip oldgithub-v1.2.0-firefox.xpi > SHA256SUMS.txt
           echo "Verified release files. Checking the release tag."
-          current=$(gh api repos/zeo/OldGitHub/git/ref/tags/v1.2.0 --jq .object.sha 2>/dev/null || true)
-          if [ -z "$current" ]; then
+          tag_ref=repos/zeo/OldGitHub/git/ref/tags/v1.2.0
+          if current=$(gh api "$tag_ref" --jq .object.sha 2> tag-error.txt); then
+            : # Verify the existing ref without moving it.
+          elif grep -Fq '(HTTP 404)' tag-error.txt; then
             gh api --method POST repos/zeo/OldGitHub/git/refs -f ref=refs/tags/v1.2.0 -f sha="$GITHUB_SHA" --jq .object.sha
-            current=$(gh api repos/zeo/OldGitHub/git/ref/tags/v1.2.0 --jq .object.sha)
+            current=$(gh api "$tag_ref" --jq .object.sha)
+          else
+            echo "::error::Could not inspect the v1.2.0 tag."
+            cat tag-error.txt >&2
+            exit 1
           fi
           if [ "$current" != "$GITHUB_SHA" ]; then
             echo "::error::The release tag does not point to this checked commit."
