@@ -32,7 +32,8 @@ export function openFileFinder(owner: string, repo: string, codePath: string | n
   const list = overlay.querySelector<HTMLUListElement>(".oldgh-finder__list")!;
   let paths: PreparedPath[] = [];
   let base = "";
-  let selected = 0;
+  let rows: NodeListOf<HTMLAnchorElement> | undefined;
+  let selected = -1;
   let rafId = 0;
 
   const close = (): void => {
@@ -43,19 +44,23 @@ export function openFileFinder(owner: string, repo: string, codePath: string | n
     overlay.remove();
     previous?.focus();
   };
-  const rows = (): HTMLAnchorElement[] => Array.from(list.querySelectorAll<HTMLAnchorElement>("a"));
   const select = (i: number): void => {
-    const all = rows();
-    if (!all.length) return;
-    selected = (i + all.length) % all.length;
-    all.forEach((a, k) => a.parentElement!.setAttribute("aria-selected", String(k === selected)));
-    all[selected]!.scrollIntoView({ block: "nearest" });
+    if (!rows?.length) return;
+    const next = (i + rows.length) % rows.length;
+    if (next !== selected) {
+      rows[selected]?.parentElement?.setAttribute("aria-selected", "false");
+      rows[next]!.parentElement!.setAttribute("aria-selected", "true");
+      selected = next;
+    }
+    rows[selected]!.scrollIntoView({ block: "nearest" });
   };
   const render = (): void => {
     const found = rankPreparedPaths(input.value.trim(), paths, LIMIT);
     list.innerHTML = found.length
-      ? found.map((m) => `<li role="option"><a href="${escapeAttr(`${base}/${encodePathSegments(m.path)}`)}">${octicon("file", { size: 16 })}<span>${renderMatch(m)}</span></a></li>`).join("")
+      ? found.map((m) => `<li role="option" aria-selected="false"><a href="${escapeAttr(`${base}/${encodePathSegments(m.path)}`)}">${octicon("file", { size: 16 })}<span>${renderMatch(m)}</span></a></li>`).join("")
       : `<li class="oldgh-finder__empty">No matching files.</li>`;
+    rows = list.querySelectorAll<HTMLAnchorElement>("a");
+    selected = -1;
     select(0);
   };
   const scheduleRender = (): void => {
@@ -72,7 +77,7 @@ export function openFileFinder(owner: string, repo: string, codePath: string | n
       e.preventDefault();
       select(selected + (e.key === "ArrowDown" ? 1 : -1));
     } else if (e.key === "Enter") {
-      const href = rows()[selected]?.getAttribute("href");
+      const href = rows?.[selected]?.getAttribute("href");
       if (!href) return;
       e.preventDefault();
       close();
