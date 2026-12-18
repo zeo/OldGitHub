@@ -1,5 +1,5 @@
 import { AdapterFailure } from "./index";
-import { extractEmbeddedPayload, fetchRepoPage, parseRepoPage } from "./_page";
+import { extractEmbeddedPayload, fetchPageHtml, fetchRepoPage, parseRepoPage } from "./_page";
 import { fetchApi } from "./rate-limit";
 
 export type FileList = { ref: string; paths: string[] };
@@ -25,7 +25,8 @@ function readRefInfo(html: string): { name?: unknown; currentOid?: unknown } | n
 
 // tree and blob pages name the ref they show; any other repo page means the default branch
 export async function getFileList(owner: string, repo: string, codePath: string | null): Promise<FileList> {
-  const html = codePath ? await fetchCodePage(codePath) : await fetchRepoPage(owner, repo);
+  // Reuse the same code page the view loaded, with its case-sensitive ref and path.
+  const html = codePath ? await fetchPageHtml(codePath) : await fetchRepoPage(owner, repo);
   const info = readRefInfo(html);
   if (typeof info?.name !== "string" || typeof info.currentOid !== "string") {
     throw new AdapterFailure("getFileList", "page has no refInfo");
@@ -37,12 +38,6 @@ export async function getFileList(owner: string, repo: string, codePath: string 
     paths.catch(() => last?.paths === paths && (last = null));
   }
   return { ref: info.name, paths: await last.paths };
-}
-
-async function fetchCodePage(path: string): Promise<string> {
-  const resp = await fetch(`https://github.com${path}`, { credentials: "include", headers: { Accept: "text/html" } });
-  if (!resp.ok) throw new AdapterFailure("getFileList", `${path} responded ${resp.status}`);
-  return resp.text();
 }
 
 async function loadPaths(owner: string, repo: string, oid: string): Promise<string[]> {

@@ -87,7 +87,12 @@ async function loadRepoPage(owner: string, repo: string): Promise<string> {
   return resp.text();
 }
 
-function fetchPageHtml(resolved: URL): Promise<string> {
+export async function fetchPageHtml(url: string): Promise<string> {
+  const resolved = new URL(url, "https://github.com");
+  if (resolved.origin !== "https://github.com") {
+    throw new AdapterFailure("fetchPageDoc", `refusing cross-origin page fetch: ${resolved.origin}`);
+  }
+
   const kept = takeFirstLoad(resolved.href);
   if (kept !== null) {
     // store first-load html so sibling adapters reading the same url in the same navigation don't refetch
@@ -113,11 +118,7 @@ function fetchPageHtml(resolved: URL): Promise<string> {
 }
 
 export async function fetchPageDoc(url: string): Promise<Document> {
-  const resolved = new URL(url, "https://github.com");
-  if (resolved.origin !== "https://github.com") {
-    throw new AdapterFailure("fetchPageDoc", `refusing cross-origin page fetch: ${resolved.origin}`);
-  }
-  return parseRepoPage(await fetchPageHtml(resolved));
+  return parseRepoPage(await fetchPageHtml(url));
 }
 
 export async function loadPagePayload(url: string): Promise<unknown> {
