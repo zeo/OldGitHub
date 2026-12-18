@@ -18,6 +18,19 @@ test("splitOnNewlinesPreservingSpans closes and reopens nested highlight spans p
   assert.deepEqual(splitOnNewlinesPreservingSpans("plain"), ["plain"]);
 });
 
+test("highlight splitting preserves sparse spans, escaped source, and empty lines", () => {
+  const block = "  &lt;literal&gt;\n".repeat(240);
+  const wrapped = '\x3cspan class="hljs-comment">comment\n\nend\x3c/span>';
+  assert.deepEqual(splitOnNewlinesPreservingSpans("\n" + block + wrapped + "\n"), [
+    "", ...Array(240).fill("  &lt;literal&gt;"),
+    '\x3cspan class="hljs-comment">comment\x3c/span>',
+    '\x3cspan class="hljs-comment">\x3c/span>',
+    '\x3cspan class="hljs-comment">end\x3c/span>', "",
+  ]);
+  assert.deepEqual(splitOnNewlinesPreservingSpans(""), [""]);
+  assert.deepEqual(splitOnNewlinesPreservingSpans("\nplain\r\n\n"), ["", "plain\r", "", ""]);
+});
+
 test("copyToClipboard updates button feedback on success and triggers fallback on error", async (t) => {
   t.after(withDom());
 

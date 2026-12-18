@@ -147,6 +147,9 @@ function splitLines(html: string): string[] {
 }
 
 export function splitOnNewlinesPreservingSpans(html: string): string[] {
+  let lt = html.indexOf("<");
+  if (lt === -1) return html.split("\n");
+  let nl = html.indexOf("\n");
   const lines: string[] = [];
   const openStack: string[] = [];
   let parts: string[] = [];
@@ -159,8 +162,6 @@ export function splitOnNewlinesPreservingSpans(html: string): string[] {
   };
 
   while (i < html.length) {
-    const lt = html.indexOf("<", i);
-    const nl = html.indexOf("\n", i);
     if (lt === -1 && nl === -1) {
       parts.push(html.slice(i));
       break;
@@ -169,6 +170,7 @@ export function splitOnNewlinesPreservingSpans(html: string): string[] {
       if (nl > i) parts.push(html.slice(i, nl));
       flush();
       i = nl + 1;
+      nl = html.indexOf("\n", i);
       continue;
     }
     if (lt > i) parts.push(html.slice(i, lt));
@@ -181,7 +183,11 @@ export function splitOnNewlinesPreservingSpans(html: string): string[] {
     if (tag.startsWith("<span")) openStack.push(tag);
     else if (tag.startsWith("</span")) openStack.pop();
     parts.push(tag);
+    // Keep the next newline unless this tag consumed it. Likewise, only
+    // look for another tag once the current one has been consumed.
     i = end + 1;
+    lt = html.indexOf("<", i);
+    if (nl !== -1 && nl < i) nl = html.indexOf("\n", i);
   }
   lines.push(parts.join(""));
   return lines;
