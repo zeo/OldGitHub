@@ -91,6 +91,18 @@ export async function hydrateTreeTable(root: HTMLElement, ctx: TreeTableContext)
   }
 
   const placeholder = `<span class="oldgh-fg-muted">&mdash;</span>`;
+  const messages = new Map<string, string>();
+  const messageHtml = (html: string | undefined): string => {
+    if (!html) return placeholder;
+    let clean = messages.get(html);
+    if (clean === undefined) {
+      clean = sanitizeHtml(html);
+      // Large folders can contain many rows from the same commit, but don't
+      // retain an unbounded copy of each unique label during hydration.
+      if (messages.size < 128) messages.set(html, clean);
+    }
+    return clean;
+  };
   root.querySelectorAll<HTMLTableRowElement>("tr[data-key]").forEach((row) => {
     const key = row.dataset["key"];
     if (!key) return;
@@ -98,7 +110,7 @@ export async function hydrateTreeTable(root: HTMLElement, ctx: TreeTableContext)
     const msgCell = row.querySelector<HTMLTableCellElement>("[data-msg]");
     const ageCell = row.querySelector<HTMLTableCellElement>("[data-age]");
     // omitted or empty commit-info rows get the same placeholder as a full hydration failure
-    if (msgCell) msgCell.innerHTML = ci?.shortMessageHtmlLink ? sanitizeHtml(ci.shortMessageHtmlLink) : placeholder;
+    if (msgCell) msgCell.innerHTML = messageHtml(ci?.shortMessageHtmlLink);
     if (ageCell) {
       if (ci?.date) {
         ageCell.textContent = relativeTime(ci.date);
