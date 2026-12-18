@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getFileList } from "../src/adapters/repo-files.ts";
+import { getRepoTree } from "../src/adapters/repo-overview.ts";
 import { clearPageCache, loadPagePayload } from "../src/adapters/_page.ts";
 import { withDom } from "./dom-helper.mjs";
 
@@ -79,4 +80,33 @@ test("shares the code view's in-flight HTML and reuses it on repeated finder ope
   ]);
   await assert.rejects(getFileList("octo", "finder", "//invalid.example/blob/Main/Foo.js"), /cross-origin/);
   assert.equal(seen.length, 4);
+});
+
+test("directory navigation refreshes the tree while the finder reuses the visible revision", async (t) => {
+  const restore = withDom();
+  const prevFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = prevFetch; clearPageCache(); restore(); });
+  const dir = "/octo/treebench/tree/Feature/Dir";
+  const seen = [];
+  let htmlRequests = 0;
+  globalThis.fetch = async (url) => {
+    seen.push(url);
+    if (url.includes("/tree-list/")) {
+      const leaf = url.endsWith("2") ? "second.ts" : "first.ts";
+      return Response.json({ paths: ["Dir/" + leaf] });
+    }
+    assert.equal(url, "https://github.com" + dir);
+    const oid = "3".repeat(39) + String(++htmlRequests);
+    return new Response(`<script type="application/json" data-target="react-app.embeddedData">${JSON.stringify({
+      payload: { codeViewTreeRoute: { path: "Dir", refInfo: { name: "Feature", currentOid: oid } } },
+    })}</script>`);
+  };
+  assert.equal((await getRepoTree("octo", "treebench", "Feature/Dir")).path, "Dir");
+  assert.deepEqual(await getFileList("octo", "treebench", dir), { ref: "Feature", paths: ["Dir/first.ts"] });
+  assert.equal((await getRepoTree("octo", "treebench", "Feature/Dir")).branch, "Feature");
+  assert.deepEqual(await getFileList("octo", "treebench", dir), { ref: "Feature", paths: ["Dir/second.ts"] });
+  assert.deepEqual(seen, [
+    "https://github.com" + dir, "https://github.com/octo/treebench/tree-list/" + "3".repeat(39) + "1",
+    "https://github.com" + dir, "https://github.com/octo/treebench/tree-list/" + "3".repeat(39) + "2",
+  ]);
 });

@@ -87,7 +87,7 @@ async function loadRepoPage(owner: string, repo: string): Promise<string> {
   return resp.text();
 }
 
-export async function fetchPageHtml(url: string): Promise<string> {
+export async function fetchPageHtml(url: string, { refresh = false } = {}): Promise<string> {
   const resolved = new URL(url, "https://github.com");
   if (resolved.origin !== "https://github.com") {
     throw new AdapterFailure("fetchPageDoc", `refusing cross-origin page fetch: ${resolved.origin}`);
@@ -104,6 +104,7 @@ export async function fetchPageHtml(url: string): Promise<string> {
   }
   const key = normalizedUrl(resolved.href);
   const now = Date.now();
+  if (refresh) pageHtmlCache.delete(key);
   const cached = pageHtmlCache.get(key);
   if (cached && cached.expires > now) return cached.html;
   pruneMap(pageHtmlCache, now);
