@@ -198,9 +198,10 @@ export type RepoLanguage = { name: string; bytes: number; percent: number };
 export type RepoSidebar = { languages: RepoLanguage[]; contributorCount: number | null };
 
 // json endpoints github's own repo home reads: cookie-authed, so they cover private repos and spend no api quota
-export async function getRepoPageJson(owner: string, repo: string, path: string): Promise<Record<string, unknown> | null> {
+export async function getRepoPageJson(owner: string, repo: string, path = ""): Promise<Record<string, unknown> | null> {
+  const url = `https://github.com/${owner}/${repo}`;
   try {
-    const r = await fetch(`https://github.com/${owner}/${repo}/${path}`, { credentials: "include", headers: { Accept: "application/json" } });
+    const r = await fetch(path ? `${url}/${path}` : url, { credentials: "include", headers: { Accept: "application/json" } });
     if (!r.ok) return null;
     const j = (await r.json()) as unknown;
     return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : null;

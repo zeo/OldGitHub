@@ -122,7 +122,7 @@ function sanitizeStyleValue(value: string): string | null {
 }
 
 const ALLOWED_HTML_TAGS = new Set([
-  "a", "abbr", "b", "bdi", "bdo", "blockquote", "br", "caption", "cite", "code",
+  "a", "abbr", "article", "b", "bdi", "bdo", "blockquote", "br", "caption", "cite", "code",
   "col", "colgroup", "data", "dd", "del", "details", "dfn", "div", "dl", "dt",
   "em", "figcaption", "figure", "g-emoji", "h1", "h2", "h3", "h4", "h5", "h6",
   "hr", "i", "img", "input", "ins", "kbd", "li", "mark", "ol", "p", "picture",

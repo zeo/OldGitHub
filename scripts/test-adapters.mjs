@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { withDom } from "./dom-helper.mjs";
-import { clearFirstLoad, clearPageCache, extractEmbeddedPayload, fetchPageDoc } from "../src/adapters/_page.ts";
+import { clearFirstLoad, clearPageCache, extractEmbeddedPayload, fetchPageDoc, keepFirstLoad } from "../src/adapters/_page.ts";
+import { getRepoOverview } from "../src/adapters/repo-overview.ts";
 import { forgetRepoSummary, getRepoSummary } from "../src/adapters/repo.ts";
 import { getFileList } from "../src/adapters/repo-files.ts";
 import { getIssueList } from "../src/adapters/repo-issues.ts";
@@ -62,6 +63,27 @@ test("extractEmbeddedPayload throws clear failure when missing or malformed", (t
     "text/html",
   );
   assert.throws(() => extractEmbeddedPayload(badDoc), /invalid JSON/);
+});
+
+test("repo home recovers the branch and files when the first load lacks embedded data", async (t) => {
+  t.after(withDom("<main></main>", "https://github.com/octocat/app"));
+  t.after(clearPageCache);
+  t.after(clearFirstLoad);
+  keepFirstLoad();
+  const request = t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "https://github.com/octocat/app");
+    assert.equal(init.headers.Accept, "application/json");
+    assert.equal(init.credentials, "include");
+    return Response.json({ payload: { codeViewRepoRoute: {
+      refInfo: { name: "trunk" },
+      tree: { items: [{ name: "src", path: "src", contentType: "directory" }] },
+    } } });
+  });
+
+  const overview = await getRepoOverview("octocat", "app");
+  assert.equal(overview.branch, "trunk");
+  assert.deepEqual(overview.tree, [{ name: "src", path: "src", isDirectory: true }]);
+  assert.equal(request.mock.callCount(), 1);
 });
 
 test("getRepoSummary detects hasSettings and forgetRepoSummary clears cache", async (t) => {

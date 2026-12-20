@@ -73,6 +73,7 @@ test("sanitizeHtml enforces strict GFM allowlist and blocks spoofing vectors", (
   t.after(withDom());
 
   const out = sanitizeHtml([
+    `<article class="markdown-body"><h1>README</h1></article>`,
     `<p data-oldgh-open-options onclick="alert(1)">hi</p>`,
     `<script>alert(1)</script>`,
     `<svg><use href="#x"></use></svg>`,
@@ -87,6 +88,7 @@ test("sanitizeHtml enforces strict GFM allowlist and blocks spoofing vectors", (
 
   const wrap = document.createElement("div");
   wrap.innerHTML = out;
+  assert.equal(wrap.querySelector("article h1")?.textContent, "README");
   assert.equal(wrap.querySelector("script, svg, style, form"), null);
   assert.equal(wrap.querySelectorAll("input").length, 1);
   assert.equal(wrap.querySelector("[data-oldgh-open-options], [data-oldgh-show-native]"), null);

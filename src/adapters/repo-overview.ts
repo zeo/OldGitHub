@@ -1,6 +1,7 @@
 import { AdapterFailure } from "./index";
 import { extractEmbeddedPayload, fetchPageHtml, fetchRepoPage, loadPagePayload, parseRepoPage } from "./_page";
 import { fetchApi, isApiRateLimited } from "./rate-limit";
+import { getRepoPageJson } from "./repo";
 import { readProxyText } from "@/util/proxy-text";
 import type { ProxyFetchResult } from "@/messages";
 import { encodePathSegments, safeDecodeURIComponent } from "@/util/html";
@@ -387,7 +388,13 @@ function splitLines(text: string): string[] {
 export async function getRepoOverview(owner: string, repo: string): Promise<RepoOverview> {
   const html = await fetchRepoPage(owner, repo);
   const doc = parseRepoPage(html);
-  const payload = extractEmbeddedPayload(doc);
+  let payload: unknown;
+  try {
+    payload = extractEmbeddedPayload(doc);
+  } catch (err) {
+    if (!(err instanceof AdapterFailure)) throw err;
+    payload = await getRepoPageJson(owner, repo);
+  }
 
   const route = read<{ payload?: unknown }>(payload, "payload");
   const routeData = read<{ codeViewRepoRoute?: unknown }>(route, "codeViewRepoRoute");
