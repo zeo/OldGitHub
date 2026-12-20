@@ -3,13 +3,13 @@ export type Theme = "light" | "dark" | "auto";
 const MEDIA = "(prefers-color-scheme: dark)";
 const STORAGE_KEY = "theme";
 
+let themeRevision = 0;
 let mql: MediaQueryList | null = null;
 let mqlListener: ((e: MediaQueryListEvent) => void) | null = null;
 
 export async function applyTheme(): Promise<Theme> {
   const theme = await readStoredTheme();
-  setEffectiveTheme(resolve(theme));
-  cacheTheme(theme);
+  renderTheme(theme);
   return theme;
 }
 
@@ -19,20 +19,20 @@ export function watchThemeChanges(): void {
     if (area !== "sync") return;
     if (!changes[STORAGE_KEY]) return;
     const next = (changes[STORAGE_KEY].newValue as Theme | undefined) ?? "auto";
-    setEffectiveTheme(resolve(next));
-    cacheTheme(next);
-    rewireMediaListener(next);
+    updateWatchedTheme(next);
   });
 
-  // React to OS-level dark-mode changes when the user has theme = "auto".
-  void readStoredTheme().then((t) => rewireMediaListener(t));
+  // Reconcile changes since the first paint, but don't apply an older read
+  // over a preference already updated locally or through storage.onChanged.
+  const revision = themeRevision;
+  void readStoredTheme().then((theme) => {
+    if (revision === themeRevision) updateWatchedTheme(theme);
+  });
 }
 
 export async function setTheme(theme: Theme): Promise<void> {
   await chrome.storage.sync.set({ [STORAGE_KEY]: theme });
-  setEffectiveTheme(resolve(theme));
-  cacheTheme(theme);
-  rewireMediaListener(theme);
+  updateWatchedTheme(theme);
 }
 
 export async function getCurrentTheme(): Promise<Theme> {
@@ -48,6 +48,17 @@ async function readStoredTheme(): Promise<Theme> {
     // storage may be unavailable in some contexts
   }
   return "auto";
+}
+
+function renderTheme(theme: Theme): void {
+  setEffectiveTheme(resolve(theme));
+  cacheTheme(theme);
+}
+
+function updateWatchedTheme(theme: Theme): void {
+  themeRevision++;
+  renderTheme(theme);
+  rewireMediaListener(theme);
 }
 
 function resolve(theme: Theme): "light" | "dark" {

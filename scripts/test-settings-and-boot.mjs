@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { withDom } from "./dom-helper.mjs";
 import { mountAccountSettings } from "../src/views/account-settings.ts";
 import { mountRepoSettings } from "../src/views/repo-settings.ts";
 import { reloadOnce, reportIssueUrl } from "../src/native-mode.ts";
-import { applyTheme } from "../src/theme.ts";
+import { applyTheme, watchThemeChanges } from "../src/theme.ts";
 
 test("mountAccountSettings preserves query ?, hardens dialogs, toggles, menus, and form origins", async (t) => {
   t.after(withDom());
@@ -144,4 +145,75 @@ test("theme applyTheme applies effective theme, caches value, and returns theme"
   assert.equal(applied, "dark");
   assert.equal(document.documentElement.getAttribute("data-oldgh-theme"), "dark");
   assert.equal(localStorage.getItem("oldgh:theme-cache"), "dark");
+});
+
+function withThemeWatcher(t, get) {
+  t.after(withDom());
+  const prevChrome = globalThis.chrome;
+  t.after(() => {
+    if (prevChrome === undefined) delete globalThis.chrome;
+    else globalThis.chrome = prevChrome;
+  });
+  const listeners = new Set();
+  globalThis.chrome = {
+    storage: {
+      sync: { get },
+      onChanged: { addListener: (listener) => listeners.add(listener) },
+    },
+  };
+  const media = new window.EventTarget();
+  media.matches = false;
+  globalThis.matchMedia = () => media;
+
+  return {
+    onStorageChange(theme) {
+      for (const listener of listeners) listener({ theme: { newValue: theme } }, "sync");
+    },
+    onSystemChange(matches) {
+      media.matches = matches;
+      media.dispatchEvent(Object.assign(new window.Event("change"), { matches }));
+    },
+  };
+}
+
+test("theme watch reconciles a setting changed during startup", async (t) => {
+  let theme = "dark";
+  withThemeWatcher(t, async () => ({ theme }));
+  await applyTheme();
+
+  theme = "light";
+  watchThemeChanges();
+  await setImmediate();
+
+  assert.equal(document.documentElement.dataset.oldghTheme, "light");
+  assert.equal(localStorage.getItem("oldgh:theme-cache"), "light");
+});
+
+test("theme watch does not let a stale automatic setting override a newer explicit theme", async (t) => {
+  const snapshot = Promise.withResolvers();
+  const watcher = withThemeWatcher(t, () => snapshot.promise);
+  watchThemeChanges();
+  watcher.onStorageChange("dark");
+  assert.equal(document.documentElement.dataset.oldghTheme, "dark");
+
+  snapshot.resolve({ theme: "auto" });
+  await setImmediate();
+  watcher.onSystemChange(false);
+
+  assert.equal(document.documentElement.dataset.oldghTheme, "dark");
+  assert.equal(localStorage.getItem("oldgh:theme-cache"), "dark");
+});
+
+test("Match system reconciles a color change before the media listener is wired", async (t) => {
+  const watcher = withThemeWatcher(t, async () => ({ theme: "auto" }));
+  await applyTheme();
+
+  watcher.onSystemChange(true);
+  watchThemeChanges();
+  await setImmediate();
+  assert.equal(document.documentElement.dataset.oldghTheme, "dark");
+
+  watcher.onSystemChange(false);
+  assert.equal(document.documentElement.dataset.oldghTheme, "light");
+  assert.equal(localStorage.getItem("oldgh:theme-cache"), "auto");
 });

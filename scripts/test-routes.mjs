@@ -74,6 +74,17 @@ test("keeps interactive and embedded pages native", () => {
   }
 });
 
+test("keeps expanded two-branch pull request forms native without changing normal diffs", () => {
+  const path = "/octocat/Hello-World/compare/main...topic";
+  const fork = "/octocat/Hello-World/compare/main...contributor:topic";
+  for (const [pathname, search] of [[path, "expand=1"], [fork, "body=&expand=1&title=New+PR"]]) {
+    assert.equal(resolveRoute(pathname, search).kind, "out-of-scope", pathname);
+    assert.equal(isFullyCoveredUrl(pathname, search), false, pathname);
+  }
+  assert.equal(resolveRoute(path, "expand=0").kind, "repo-compare");
+  assert.equal(isFullyCoveredUrl(path, "expand=0"), true);
+});
+
 test("preserves route details used by views", () => {
   assert.deepEqual(resolveRoute("/octocat/Hello-World/commits", "author=octocat"), {
     kind: "repo-commits",

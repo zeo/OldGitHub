@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { withDom } from "./dom-helper.mjs";
+import { getCompare } from "../src/adapters/repo-compare.ts";
+import { clearApiCache } from "../src/adapters/rate-limit.ts";
+import { mountRepoCompare } from "../src/views/repo-compare.ts";
+
+test("compare decodes a slash ref before constructing web and API request URLs", async (t) => {
+  t.after(clearApiCache);
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(url);
+    return urls.length === 1 ? new Response(null, { status: 404 }) : Response.json({ files: [] });
+  });
+
+  const view = await getCompare("octocat", "app", "main...feature%2Fname");
+  assert.deepEqual(urls, [
+    "https://github.com/octocat/app/compare/main...feature/name.diff",
+    "https://api.github.com/repos/octocat/app/compare/main...feature%2Fname",
+  ]);
+  assert.equal(view.base, "main");
+  assert.equal(view.head, "feature/name");
+  assert.equal(view.threeDot, true);
+});
+
+test("compare uses the real two-dot separator and displays literal percent escapes only once decoded", async (t) => {
+  t.after(withDom());
+  const request = t.mock.method(globalThis, "fetch", async () => new Response(""));
+  await mountRepoCompare("octocat", "app", "release%2Etrain..feature%252Fname");
+
+  const refs = Array.from(document.querySelectorAll(".oldgh-repo-compare__refs a"), (link) => [
+    link.textContent,
+    link.getAttribute("href"),
+  ]);
+  assert.deepEqual(refs, [
+    ["release.train", "/octocat/app/tree/release.train"],
+    ["feature%2Fname", "/octocat/app/tree/feature%252Fname"],
+  ]);
+  assert.equal(document.querySelector(".oldgh-repo-compare__sep")?.textContent, "..");
+  assert.equal(request.mock.calls[0]?.arguments[0], "https://github.com/octocat/app/compare/release.train..feature%252Fname.diff");
+});
+
+test("encoded dots are not a compare separator", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => new Response(""));
+  await assert.rejects(getCompare("octocat", "app", "main%2E%2E%2Etopic"), /unrecognized compare range/);
+  assert.equal(request.mock.callCount(), 0);
+});
+
+test("a malformed percent escape is kept literal and does not prevent an ordinary comparison", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => new Response(""));
+  const view = await getCompare("octocat", "app", "main...topic%");
+
+  assert.equal(view.head, "topic%");
+  assert.equal(request.mock.calls[0]?.arguments[0], "https://github.com/octocat/app/compare/main...topic%25.diff");
+});

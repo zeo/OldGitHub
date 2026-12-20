@@ -1,6 +1,7 @@
 import { AdapterFailure } from "./index";
 import { fetchApi } from "./rate-limit";
 import { parsePatch, parseUnifiedDiff, type DiffFile } from "@/util/diff";
+import { safeDecodeURIComponent } from "@/util/html";
 
 export type CompareView = {
   owner: string;
@@ -58,23 +59,15 @@ export async function getCompare(owner: string, repo: string, range: string): Pr
 
 function parseRange(range: string): { base: string; head: string; threeDot: boolean } {
   const threeDotIdx = range.indexOf("...");
-  if (threeDotIdx >= 0) {
-    const base = range.slice(0, threeDotIdx);
-    const head = range.slice(threeDotIdx + 3);
-    // a blank side (e.g. "main...") would render an empty ref link; let native handle it
-    if (!base || !head) {
-      throw new AdapterFailure("getCompare", `compare range missing a side: ${range}`);
-    }
-    return { base, head, threeDot: true };
+  const threeDot = threeDotIdx >= 0;
+  const separator = threeDot ? threeDotIdx : range.indexOf("..");
+  if (separator < 0) throw new AdapterFailure("getCompare", `unrecognized compare range: ${range}`);
+
+  // Split the URL string before decoding, so encoded dots cannot become a delimiter.
+  const base = range.slice(0, separator);
+  const head = range.slice(separator + (threeDot ? 3 : 2));
+  if (!base || !head) {
+    throw new AdapterFailure("getCompare", `compare range missing a side: ${range}`);
   }
-  const twoDotIdx = range.indexOf("..");
-  if (twoDotIdx >= 0) {
-    const base = range.slice(0, twoDotIdx);
-    const head = range.slice(twoDotIdx + 2);
-    if (!base || !head) {
-      throw new AdapterFailure("getCompare", `compare range missing a side: ${range}`);
-    }
-    return { base, head, threeDot: false };
-  }
-  throw new AdapterFailure("getCompare", `unrecognized compare range: ${range}`);
+  return { base: safeDecodeURIComponent(base), head: safeDecodeURIComponent(head), threeDot };
 }

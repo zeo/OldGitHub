@@ -41,7 +41,6 @@ export async function mountHeader(): Promise<void> {
   bindAvatarMenu(root);
   bindThemeMenu(root);
   void startNotificationPolling(root);
-  void syncThemeMenuState(root);
 }
 
 // on gist.github.com, our header's relative hrefs would resolve to
@@ -257,6 +256,26 @@ function moonSvg(extraClass: string, size: number): string {
 function bindThemeMenu(root: HTMLElement): void {
   const menu = root.querySelector<HTMLDetailsElement>("[data-oldgh-theme-menu]");
   if (!menu) return;
+
+  let refreshId = 0;
+  const syncSelection = async (): Promise<void> => {
+    const id = ++refreshId;
+    const current = await getCurrentTheme();
+    if (id !== refreshId || !menu.isConnected) return;
+    for (const button of menu.querySelectorAll<HTMLButtonElement>("button[data-theme]")) {
+      button.setAttribute("aria-checked", button.dataset["theme"] === current ? "true" : "false");
+    }
+  };
+  const onStorageChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
+    if (!menu.isConnected) {
+      chrome.storage.onChanged.removeListener(onStorageChanged);
+      return;
+    }
+    if (area === "sync" && changes["theme"]) void syncSelection();
+  };
+  chrome.storage.onChanged.addListener(onStorageChanged);
+  void syncSelection();
+
   menu.addEventListener("click", (e) => {
     const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>("button[data-theme]");
     if (!btn) return;
@@ -265,16 +284,9 @@ function bindThemeMenu(root: HTMLElement): void {
     if (!value) return;
     void setTheme(value).then(() => {
       menu.open = false;
-      void syncThemeMenuState(root);
+      void syncSelection();
     });
   });
-}
-
-async function syncThemeMenuState(root: HTMLElement): Promise<void> {
-  const current = await getCurrentTheme();
-  for (const btn of Array.from(root.querySelectorAll<HTMLButtonElement>(".oldgh-header__menu--theme button[data-theme]"))) {
-    btn.setAttribute("aria-checked", btn.dataset["theme"] === current ? "true" : "false");
-  }
 }
 
 async function startNotificationPolling(root: HTMLElement): Promise<void> {
