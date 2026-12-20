@@ -42,8 +42,14 @@ function renderFileWithLargeDiff(f: DiffFile): string {
 function renderHeader(v: CompareView): string {
   const branchIcon = octicon("git-branch", { size: 14 });
   const sep = v.threeDot ? "..." : "..";
-  const baseHref = `/${v.owner}/${v.repo}/tree/${encodeURIComponent(v.base)}`;
-  const headHref = `/${v.owner}/${v.repo}/tree/${encodeURIComponent(v.head)}`;
+  const renderRef = (ref: string): string => {
+    const label = `<strong>${escapeText(ref)}</strong>`;
+    // GitHub resolves owner-qualified refs within the fork network. They are
+    // not tree paths in the base repository, and the fork may have been renamed.
+    if (ref.includes(":")) return label;
+    const href = `/${v.owner}/${v.repo}/tree/${encodeURIComponent(ref)}`;
+    return `<a href="${escapeAttr(href)}">${label}</a>`;
+  };
   return `
     <div class="oldgh-repo-compare__header">
       <h1 class="oldgh-repo-compare__title">Comparing changes</h1>
@@ -51,9 +57,9 @@ function renderHeader(v: CompareView): string {
         Choose two branches to see what's changed or to start a new pull request.
       </p>
       <div class="oldgh-repo-compare__refs">
-        <span class="oldgh-breadcrumb__ref">${branchIcon}<span>base:</span> <a href="${escapeAttr(baseHref)}"><strong>${escapeText(v.base)}</strong></a></span>
+        <span class="oldgh-breadcrumb__ref">${branchIcon}<span>base:</span> ${renderRef(v.base)}</span>
         <span class="oldgh-repo-compare__sep">${escapeText(sep)}</span>
-        <span class="oldgh-breadcrumb__ref">${branchIcon}<span>compare:</span> <a href="${escapeAttr(headHref)}"><strong>${escapeText(v.head)}</strong></a></span>
+        <span class="oldgh-breadcrumb__ref">${branchIcon}<span>compare:</span> ${renderRef(v.head)}</span>
       </div>
     </div>
   `;

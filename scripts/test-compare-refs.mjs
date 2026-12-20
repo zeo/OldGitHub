@@ -109,3 +109,22 @@ test("a genuine empty diff remains a valid identical comparison", async (t) => {
   assert.equal(view.threeDot, false);
   assert.equal(request.mock.callCount(), 1);
 });
+
+test("fork compare labels do not invent tree links in the base repository", async (t) => {
+  t.after(withDom());
+  const request = t.mock.method(globalThis, "fetch", async () => new Response(""));
+  await mountRepoCompare("upstream", "app", "main...contributor:topic%2Fname");
+
+  const refs = document.querySelectorAll(".oldgh-repo-compare__refs .oldgh-breadcrumb__ref");
+  assert.equal(refs[0]?.querySelector("a")?.getAttribute("href"), "/upstream/app/tree/main");
+  assert.equal(refs[1]?.querySelector("strong")?.textContent, "contributor:topic/name");
+  assert.equal(refs[1]?.querySelector("a")?.getAttribute("href") ?? null, null);
+  assert.equal(request.mock.calls[0]?.arguments[0], "https://github.com/upstream/app/compare/main...contributor:topic/name.diff");
+
+  await mountRepoCompare("upstream", "app", "upstream:main...contributor:topic%2Fname");
+  assert.equal(document.querySelectorAll(".oldgh-repo-compare__refs a").length, 0);
+  assert.deepEqual(
+    Array.from(document.querySelectorAll(".oldgh-repo-compare__refs strong"), (ref) => ref.textContent),
+    ["upstream:main", "contributor:topic/name"],
+  );
+});
