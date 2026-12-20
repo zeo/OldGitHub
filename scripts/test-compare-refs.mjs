@@ -69,3 +69,43 @@ test("an unavailable two-dot diff is not replaced with a three-dot comparison", 
   });
   assert.deepEqual(urls, ["https://github.com/octocat/app/compare/main..topic.diff"]);
 });
+
+test("successful HTML is not mistaken for an empty comparison", async (t) => {
+  t.after(clearApiCache);
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(url);
+    if (urls.length === 1) {
+      return new Response("<!doctype html><title>Sign in</title>", {
+        headers: { "content-type": "Text/HTML; Charset=UTF-8" },
+      });
+    }
+    return Response.json({ files: [{ filename: "changed.txt", status: "added" }] });
+  });
+
+  const view = await getCompare("octocat", "app", "main...topic");
+  assert.deepEqual(view.files.map((file) => file.path), ["changed.txt"]);
+  assert.deepEqual(urls, [
+    "https://github.com/octocat/app/compare/main...topic.diff",
+    "https://api.github.com/repos/octocat/app/compare/main...topic",
+  ]);
+});
+
+test("successful XHTML cannot replace a requested two-dot diff", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => new Response("<html />", {
+    headers: { "content-type": "application/xhtml+xml" },
+  }));
+  await assert.rejects(getCompare("octocat", "app", "main..topic"), /two-dot diff/);
+  assert.equal(request.mock.callCount(), 1);
+});
+
+test("a genuine empty diff remains a valid identical comparison", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => new Response("", {
+    headers: { "content-type": "text/plain; charset=utf-8" },
+  }));
+  const view = await getCompare("octocat", "app", "main..topic");
+
+  assert.deepEqual(view.files, []);
+  assert.equal(view.threeDot, false);
+  assert.equal(request.mock.callCount(), 1);
+});

@@ -20,7 +20,11 @@ export async function getCompare(owner: string, repo: string, range: string): Pr
     credentials: "include",
     headers: { Accept: "text/plain" },
   }).catch(() => null);
-  if (page?.ok) return { owner, repo, base, head, threeDot, files: parseUnifiedDiff(await page.text()) };
+  // A login redirect can end on a successful HTML response, not an empty diff.
+  const contentType = page?.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (page?.ok && contentType !== "text/html" && contentType !== "application/xhtml+xml") {
+    return { owner, repo, base, head, threeDot, files: parseUnifiedDiff(await page.text()) };
+  }
 
   // The REST comparison starts at the merge base, not at a two-dot comparison's base.
   if (!threeDot) {
