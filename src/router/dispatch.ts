@@ -167,14 +167,12 @@ function bodyKey(route: MountableRoute, pathname: string, search: string): strin
 function scrollToHashIfPresent(loc: Location | URL, nav: number): boolean {
   const hash = loc.hash || "";
   if (!hash || hash === "#") return false;
-  const id = hash.replace(/^#/, "");
+  const id = hash.slice(1);
+  const decodedId = safeDecodeURIComponent(id);
   const tryScroll = (): boolean => {
-    let el: Element | null = null;
-    try {
-      el = document.getElementById(id) ?? document.querySelector(`[id="${CSS.escape(id)}"]`);
-    } catch {
-      el = document.getElementById(id);
-    }
+    // Match a literal ID first, then the decoded heading as native fragment navigation does.
+    const el = document.getElementById(id) ??
+      (decodedId !== id ? document.getElementById(decodedId) : null);
     if (!el) return false;
     el.scrollIntoView({ block: "start" });
     return true;
