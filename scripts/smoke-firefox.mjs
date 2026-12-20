@@ -98,7 +98,12 @@ try {
       statusCode: page ? 200 : 404,
       headers: [{ name: "content-type", value: { type: "string", value: "text/html; charset=utf-8" } }],
       body: { type: "string", value: body },
-    }).catch((e) => { fixtureError = e; });
+    }).catch((cause) => {
+      // Only label known synthetic paths, never a query string or arbitrary request path.
+      const label = page || pathname === "/favicon.ico" || pathname === "/notifications/beacon/count"
+        ? pathname : "/[other]";
+      fixtureError ??= new Error("Could not serve Firefox fixture: " + hostname + label, { cause });
+    });
   });
   await bidi("session.subscribe", { events: ["network.beforeRequestSent"] });
   await bidi("network.addIntercept", {
