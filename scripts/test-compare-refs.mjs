@@ -53,3 +53,19 @@ test("a malformed percent escape is kept literal and does not prevent an ordinar
   assert.equal(view.head, "topic%");
   assert.equal(request.mock.calls[0]?.arguments[0], "https://github.com/octocat/app/compare/main...topic%25.diff");
 });
+
+test("an unavailable two-dot diff is not replaced with a three-dot comparison", async (t) => {
+  t.after(clearApiCache);
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(url);
+    if (urls.length === 1) return new Response(null, { status: 503 });
+    return Response.json({ files: [{ filename: "merge-base-only.txt", status: "added" }] });
+  });
+
+  await assert.rejects(getCompare("octocat", "app", "main..topic"), {
+    name: "getCompare",
+    message: /two-dot diff/,
+  });
+  assert.deepEqual(urls, ["https://github.com/octocat/app/compare/main..topic.diff"]);
+});

@@ -22,6 +22,11 @@ export async function getCompare(owner: string, repo: string, range: string): Pr
   }).catch(() => null);
   if (page?.ok) return { owner, repo, base, head, threeDot, files: parseUnifiedDiff(await page.text()) };
 
+  // The REST comparison starts at the merge base, not at a two-dot comparison's base.
+  if (!threeDot) {
+    throw new AdapterFailure("getCompare", "Could not load the requested two-dot diff.");
+  }
+
   const basehead = `${encodeURIComponent(base)}...${encodeURIComponent(head)}`;
   const resp = await fetchApi(
     `https://api.github.com/repos/${owner}/${repo}/compare/${basehead}`,
