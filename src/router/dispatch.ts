@@ -152,7 +152,7 @@ export async function dispatchRoute(loc: Location | URL, options: { scrollTop?: 
   } finally {
     if (isCurrentNavigation(nav)) {
       hideProgress();
-      if (!scrollToHashIfPresent(loc) && options.scrollTop) window.scrollTo(0, 0);
+      if (!scrollToHashIfPresent(loc, nav) && options.scrollTop) window.scrollTo(0, 0);
     }
   }
 }
@@ -164,7 +164,7 @@ function bodyKey(route: MountableRoute, pathname: string, search: string): strin
   return JSON.stringify(route);
 }
 
-function scrollToHashIfPresent(loc: Location | URL): boolean {
+function scrollToHashIfPresent(loc: Location | URL, nav: number): boolean {
   const hash = loc.hash || "";
   if (!hash || hash === "#") return false;
   const id = hash.replace(/^#/, "");
@@ -180,7 +180,12 @@ function scrollToHashIfPresent(loc: Location | URL): boolean {
     return true;
   };
   if (tryScroll()) return true;
-  window.setTimeout(() => { if (!tryScroll()) window.setTimeout(tryScroll, 400); }, 80);
+  window.setTimeout(() => {
+    if (!isCurrentNavigation(nav) || tryScroll()) return;
+    window.setTimeout(() => {
+      if (isCurrentNavigation(nav)) tryScroll();
+    }, 400);
+  }, 80);
   return true;
 }
 
