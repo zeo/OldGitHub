@@ -1,6 +1,6 @@
 import { AdapterFailure } from "./index";
 import { fetchApi, isApiRateLimited } from "./rate-limit";
-import { extractEmbeddedPayload, fetchRepoPage, parseRepoPage } from "./_page";
+import { extractEmbeddedPayload, fetchPageJson, fetchRepoPage, parseRepoPage } from "./_page";
 
 export type RepoSummary = {
   owner: string;
@@ -200,15 +200,7 @@ export type RepoSidebar = { languages: RepoLanguage[]; contributorCount: number 
 // json endpoints github's own repo home reads: cookie-authed, so they cover private repos and spend no api quota
 export async function getRepoPageJson(owner: string, repo: string, path = ""): Promise<Record<string, unknown> | null> {
   const url = `https://github.com/${owner}/${repo}`;
-  try {
-    const r = await fetch(path ? `${url}/${path}` : url, { credentials: "include", headers: { Accept: "application/json" } });
-    if (!r.ok) return null;
-    const j = (await r.json()) as unknown;
-    return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : null;
-  } catch (err) {
-    if (err instanceof TypeError || err instanceof SyntaxError) return null;
-    throw err;
-  }
+  return fetchPageJson(path ? `${url}/${path}` : url);
 }
 
 export async function getRepoSidebar(owner: string, repo: string): Promise<RepoSidebar | null> {

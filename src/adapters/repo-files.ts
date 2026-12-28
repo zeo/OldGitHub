@@ -1,33 +1,36 @@
 import { AdapterFailure } from "./index";
-import { extractEmbeddedPayload, fetchPageHtml, fetchRepoPage, parseRepoPage } from "./_page";
+import { extractEmbeddedPayload, fetchPageHtml, fetchPageJson, fetchRepoPage, parseRepoPage } from "./_page";
 import { fetchApi } from "./rate-limit";
 
 export type FileList = { ref: string; paths: string[] };
 
 let last: { key: string; paths: Promise<string[]> } | null = null;
 
-function readRefInfo(html: string): { name?: unknown; currentOid?: unknown } | null {
+type RefInfo = { name?: unknown; currentOid?: unknown };
+
+function payloadRefInfo(data: unknown): RefInfo | null {
+  const p = (data as { payload?: Record<string, unknown> } | null)?.payload;
+  if (!p || typeof p !== "object") return null;
+  const candidates = [p["refInfo"], (p["codeViewRepoRoute"] as Record<string, unknown> | undefined)?.["refInfo"], (p["codeViewTreeRoute"] as Record<string, unknown> | undefined)?.["refInfo"], (p["codeViewBlobLayoutRoute"] as Record<string, unknown> | undefined)?.["refInfo"]];
+  return candidates.find((c): c is RefInfo => !!c && typeof c === "object") ?? null;
+}
+
+function readRefInfo(html: string): RefInfo | null {
   try {
-    const payload = extractEmbeddedPayload(parseRepoPage(html)) as { payload?: Record<string, unknown> };
-    const p = payload?.payload;
-    if (p && typeof p === "object") {
-      const candidates = [p["refInfo"], (p["codeViewRepoRoute"] as Record<string, unknown> | undefined)?.["refInfo"], (p["codeViewTreeRoute"] as Record<string, unknown> | undefined)?.["refInfo"], (p["codeViewBlobLayoutRoute"] as Record<string, unknown> | undefined)?.["refInfo"]];
-      for (const c of candidates) {
-        if (c && typeof c === "object") return c as { name?: unknown; currentOid?: unknown };
-      }
-    }
+    const info = payloadRefInfo(extractEmbeddedPayload(parseRepoPage(html)));
+    if (info) return info;
   } catch {
     // fall back to direct pattern match if html has inline refInfo outside embeddedData
   }
   const raw = /"refInfo":(\{[^{}]*\})/.exec(html)?.[1];
-  return raw ? (JSON.parse(raw) as { name?: unknown; currentOid?: unknown }) : null;
+  return raw ? (JSON.parse(raw) as RefInfo) : null;
 }
 
 // tree and blob pages name the ref they show; any other repo page means the default branch
 export async function getFileList(owner: string, repo: string, codePath: string | null): Promise<FileList> {
   // Reuse the same code page the view loaded, with its case-sensitive ref and path.
   const html = codePath ? await fetchPageHtml(codePath) : await fetchRepoPage(owner, repo);
-  const info = readRefInfo(html);
+  const info = readRefInfo(html) ?? payloadRefInfo(await fetchPageJson(codePath ?? `/${owner}/${repo}`));
   if (typeof info?.name !== "string" || typeof info.currentOid !== "string") {
     throw new AdapterFailure("getFileList", "page has no refInfo");
   }

@@ -1,5 +1,5 @@
 import { AdapterFailure } from "./index";
-import { extractEmbeddedPayload, parseRepoPage } from "./_page";
+import { readPagePayload } from "./_page";
 import { parseUnifiedDiff, type DiffFile } from "@/util/diff";
 
 export type PersonRef = {
@@ -37,16 +37,15 @@ async function fetchCommitMeta(
   repo: string,
   sha: string,
 ): Promise<Omit<CommitView, "owner" | "repo" | "files">> {
-  const resp = await fetch(`https://github.com/${owner}/${repo}/commit/${sha}`, {
+  const pageUrl = `https://github.com/${owner}/${repo}/commit/${sha}`;
+  const resp = await fetch(pageUrl, {
     credentials: "include",
     headers: { Accept: "text/html" },
   });
   if (!resp.ok) {
     throw new AdapterFailure("getCommit", `commit page responded ${resp.status}`);
   }
-  const html = await resp.text();
-  const doc = parseRepoPage(html);
-  const payload = extractEmbeddedPayload(doc);
+  const payload = await readPagePayload(pageUrl, await resp.text());
 
   const page = read<Record<string, unknown>>(payload, "payload");
   const commit = read<Record<string, unknown>>(read(page, "commitRoute") ?? page, "commit");

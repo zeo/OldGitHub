@@ -1,5 +1,5 @@
 import { AdapterFailure } from "./index";
-import { extractEmbeddedPayload, fetchPageHtml, fetchRepoPage, loadPagePayload, parseRepoPage } from "./_page";
+import { extractEmbeddedPayload, fetchPageHtml, fetchRepoPage, loadPagePayload, parseRepoPage, readPagePayload } from "./_page";
 import { fetchApi, isApiRateLimited } from "./rate-limit";
 import { getRepoPageJson } from "./repo";
 import { readProxyText } from "@/util/proxy-text";
@@ -55,9 +55,7 @@ export type RepoTreeView = {
 export async function getRepoTree(owner: string, repo: string, refAndPath: string): Promise<RepoTreeView> {
   const url = `https://github.com/${owner}/${repo}/tree/${refAndPath}`;
   // Keep directory navigation fresh, but let the finder reuse the HTML it saw.
-  const html = await fetchPageHtml(url, { refresh: true });
-  const doc = parseRepoPage(html);
-  const payload = extractEmbeddedPayload(doc);
+  const payload = await readPagePayload(url, await fetchPageHtml(url, { refresh: true }));
 
   const route = read<{ payload?: unknown }>(payload, "payload");
   const treeRoute = read<{ codeViewTreeRoute?: unknown }>(route, "codeViewTreeRoute");

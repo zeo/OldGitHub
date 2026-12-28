@@ -123,7 +123,31 @@ export async function fetchPageDoc(url: string): Promise<Document> {
 }
 
 export async function loadPagePayload(url: string): Promise<unknown> {
-  return extractEmbeddedPayload(await fetchPageDoc(url));
+  return readPagePayload(url, await fetchPageHtml(url));
+}
+
+// github sometimes leaves the script out of the page, but serves the same route data as json at the page's own url
+export async function readPagePayload(url: string, html: string): Promise<unknown> {
+  try {
+    return extractEmbeddedPayload(parseRepoPage(html));
+  } catch (err) {
+    if (!(err instanceof AdapterFailure)) throw err;
+    const payload = await fetchPageJson(url);
+    if (!payload) throw err;
+    return payload;
+  }
+}
+
+export async function fetchPageJson(url: string): Promise<Record<string, unknown> | null> {
+  try {
+    const r = await fetch(new URL(url, "https://github.com").href, { credentials: "include", headers: { Accept: "application/json" } });
+    if (!r.ok) return null;
+    const j = (await r.json()) as unknown;
+    return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : null;
+  } catch (err) {
+    if (err instanceof TypeError || err instanceof SyntaxError) return null;
+    throw err;
+  }
 }
 
 // github's own previous and next links keep its cursor, which for tags is ?after=<tag>

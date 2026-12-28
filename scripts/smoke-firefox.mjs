@@ -30,6 +30,20 @@ const http = async (method, path, body) => {
   if (!r.ok) throw new Error(method + " " + path + ": " + JSON.stringify(reply));
   return reply;
 };
+// signed-in repository pages whose html lacks the embedded data, so the extension has to read their json
+const refInfo = { name: "main", currentOid: "1".repeat(40) };
+const repoPages = new Map([
+  ["/oldgh-fixture/app", { codeViewRepoRoute: {
+    refInfo,
+    tree: { items: [{ name: "home.ts", path: "home.ts", contentType: "file" }] },
+    overview: {},
+  } }],
+  ["/oldgh-fixture/app/tree/main/src", { codeViewTreeRoute: {
+    refInfo,
+    path: "src",
+    tree: { items: [{ name: "nested.ts", path: "src/nested.ts", contentType: "file" }] },
+  } }],
+]);
 async function until(get, what, ms = 10000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -87,8 +101,10 @@ try {
     if (msg.method !== "network.beforeRequestSent" || !msg.params.isBlocked) return;
     const { request } = msg.params;
     const { hostname, pathname } = new URL(request.url);
-    const page = ["/oldgithub-signed-out", "/new", "/oldgh-fixture/example"].includes(pathname);
-    const body = page
+    const payload = repoPages.get(pathname);
+    const json = payload && request.headers.some((h) => h.name.toLowerCase() === "accept" && h.value.value === "application/json");
+    const page = !!payload || ["/oldgithub-signed-out", "/new", "/oldgh-fixture/example"].includes(pathname);
+    const body = json ? JSON.stringify({ payload }) : page
       ? '<!doctype html><meta charset="utf-8">' +
         (pathname === "/oldgithub-signed-out" ? "" : '<meta name="user-login" content="oldgh-fixture">') +
         '<title>Fixture</title><body><main id="native-fixture">Native page</main></body>'
@@ -96,7 +112,7 @@ try {
     void bidi("network.provideResponse", {
       request: request.request,
       statusCode: page ? 200 : 404,
-      headers: [{ name: "content-type", value: { type: "string", value: "text/html; charset=utf-8" } }],
+      headers: [{ name: "content-type", value: { type: "string", value: (json ? "application/json" : "text/html") + "; charset=utf-8" } }],
       body: { type: "string", value: body },
     }).catch((cause) => {
       // Only label known synthetic paths, never a query string or arbitrary request path.
@@ -143,10 +159,15 @@ try {
   await visit("https://gist.github.com/oldgh-fixture/example");
   await until(() => js('return document.documentElement.dataset.oldghMounted === "gist-passthrough" && document.querySelector(".oldgh-header__logo")?.href === "https://github.com/" && !!document.getElementById("native-fixture")'), "Gist classic header with native body");
 
+  for (const [path, file] of [["/oldgh-fixture/app", "home.ts"], ["/oldgh-fixture/app/tree/main/src", "src/nested.ts"]]) {
+    await visit("https://github.com" + path);
+    await until(() => js(`return !!document.querySelector('a[href="/oldgh-fixture/app/blob/main/${file}"]') && !document.querySelector(".oldgh-body-error")`), path + " renders without embedded data");
+  }
+
   await post("/moz/addon/uninstall", { id });
   await visit("https://github.com/new");
   assert.equal(await js('return !!document.querySelector(".oldgh-header")'), false);
-  console.log("Firefox temporarily installed exact XPI; background, settings, signed-out safety, GitHub and Gist passed.");
+  console.log("Firefox temporarily installed exact XPI; background, settings, signed-out safety, GitHub, repository pages and Gist passed.");
 } finally {
   socket?.close();
   if (session) await http("DELETE", session).catch(() => undefined);

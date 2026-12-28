@@ -1,5 +1,5 @@
 import { AdapterFailure } from "./index";
-import { extractEmbeddedPayload, parseRepoPage } from "./_page";
+import { readPagePayload } from "./_page";
 
 export type PersonRef = {
   login: string;
@@ -52,9 +52,7 @@ export async function getRepoCommits(
   if (!resp.ok) {
     throw new AdapterFailure("getRepoCommits", `commits responded ${resp.status}`);
   }
-  const html = await resp.text();
-  const doc = parseRepoPage(html);
-  const payload = extractEmbeddedPayload(doc);
+  const payload = await readPagePayload(url, await resp.text());
 
   // github's data router nests the page under commitsRefRoute; older rollouts put it at the top
   const page = read<Record<string, unknown>>(payload, "payload");
