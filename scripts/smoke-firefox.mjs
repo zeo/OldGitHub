@@ -95,7 +95,7 @@ try {
     if (pending) {
       replies.delete(msg.id);
       clearTimeout(pending.timeout);
-      if (msg.type === "error") pending.fail(new Error(JSON.stringify(msg)));
+      if (msg.type === "error") pending.fail(Object.assign(new Error(JSON.stringify(msg)), { code: msg.error }));
       else pending.ok(msg.result);
     }
     if (msg.method !== "network.beforeRequestSent" || !msg.params.isBlocked) return;
@@ -115,6 +115,8 @@ try {
       headers: [{ name: "content-type", value: { type: "string", value: (json ? "application/json" : "text/html") + "; charset=utf-8" } }],
       body: { type: "string", value: body },
     }).catch((cause) => {
+      // firefox can drop a page's background requests when the test navigates away, so nothing is left to answer
+      if (!page && cause.code === "no such request") return;
       // Only label known synthetic paths, never a query string or arbitrary request path.
       const label = page || pathname === "/favicon.ico" || pathname === "/notifications/beacon/count"
         ? pathname : "/[other]";
