@@ -23,7 +23,7 @@ Load `dist/` in Chrome via `chrome://extensions` -> "Load unpacked".
 
 ### Firefox (desktop, version 140 or newer)
 
-1. Download the `-firefox.xpi` file from the [GitHub release](https://github.com/zeo/OldGitHub/releases/tag/v1.2.1). Save it as a file; don’t try to install it by opening the download.
+1. Download the `-firefox.xpi` file from the [GitHub release](https://github.com/zeo/OldGitHub/releases/tag/v1.2.2). Save it as a file; don’t try to install it by opening the download.
 2. In Firefox, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the downloaded `.xpi`.
 3. Open or refresh GitHub while signed in. Pin OldGitHub from the Extensions menu if you want its toolbar toggle. Settings are available from the add-on’s menu.
 

@@ -39,13 +39,13 @@ jobs:
             oldgithub-v*-firefox.xpi
           if-no-files-found: error
 
-  release-v1-2-1:
+  release-v1-2-2:
     # One release only, following an explicit, reviewed main-branch release commit.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish OldGitHub v1.2.1'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish OldGitHub v1.2.2'
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    concurrency: oldgithub-release-v1.2.1
+    concurrency: oldgithub-release-v1.2.2
     permissions:
       contents: write
     steps:
@@ -59,28 +59,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: zeo/OldGitHub
         run: |
-          for asset in oldgithub-v1.2.1.zip oldgithub-v1.2.1-firefox.xpi; do
+          for asset in oldgithub-v1.2.2.zip oldgithub-v1.2.2-firefox.xpi; do
             if ! test -s "$asset"; then
               echo "::error::Missing checked artifact $asset"
               ls -la
               exit 1
             fi
             version=$(unzip -p "$asset" manifest.json | jq -er .version)
-            if [ "$version" != "1.2.1" ]; then
+            if [ "$version" != "1.2.2" ]; then
               echo "::error::Unexpected manifest version in $asset"
               exit 1
             fi
           done
-          sha256sum oldgithub-v1.2.1.zip oldgithub-v1.2.1-firefox.xpi > SHA256SUMS.txt
+          sha256sum oldgithub-v1.2.2.zip oldgithub-v1.2.2-firefox.xpi > SHA256SUMS.txt
           echo "Verified release files. Checking the release tag."
-          tag_ref=repos/zeo/OldGitHub/git/ref/tags/v1.2.1
+          tag_ref=repos/zeo/OldGitHub/git/ref/tags/v1.2.2
           if current=$(gh api "$tag_ref" --jq .object.sha 2> tag-error.txt); then
             : # Verify the existing ref without moving it.
           elif grep -Fq '(HTTP 404)' tag-error.txt; then
-            gh api --method POST repos/zeo/OldGitHub/git/refs -f ref=refs/tags/v1.2.1 -f sha="$GITHUB_SHA" --jq .object.sha
+            gh api --method POST repos/zeo/OldGitHub/git/refs -f ref=refs/tags/v1.2.2 -f sha="$GITHUB_SHA" --jq .object.sha
             current=$(gh api "$tag_ref" --jq .object.sha)
           else
-            echo "::error::Could not inspect the v1.2.1 tag."
+            echo "::error::Could not inspect the v1.2.2 tag."
             cat tag-error.txt >&2
             exit 1
           fi
@@ -91,17 +91,14 @@ jobs:
           cat > notes.md <<'NOTES'
           ### Fixes
 
-          - Repository pages load again when GitHub leaves its embedded page data out (#2)
-          - Comparisons between forks open the right pages, keep two-dot diffs as asked, and no longer show an HTML error page as an empty diff
-          - The theme stays the same across the header and the page
-          - Links to headings scroll to the right place, also for encoded heading names
-          - The file finder searches the revision you are looking at, and does less work per key
+          - Folders, commit history, single commits, and issue and pull request lists load again when GitHub leaves its embedded page data out (#3)
+          - The file finder opens on those pages too
 
           Packages for Chromium and desktop Firefox are below.
 
           ### Firefox 140 or newer
 
-          1. Download `oldgithub-v1.2.1-firefox.xpi` below and save the file.
+          1. Download `oldgithub-v1.2.2-firefox.xpi` below and save the file.
           2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the downloaded `.xpi`.
           3. Open or refresh GitHub while signed in. Pin OldGitHub from the Extensions menu to use its on/off toggle.
 
@@ -109,6 +106,6 @@ jobs:
 
           ### Chromium
 
-          Unzip `oldgithub-v1.2.1.zip`; open `chrome://extensions`, turn on **Developer mode**, and use **Load unpacked** to select the extracted folder.
+          Unzip `oldgithub-v1.2.2.zip`; open `chrome://extensions`, turn on **Developer mode**, and use **Load unpacked** to select the extracted folder.
           NOTES
-          gh release create v1.2.1 --verify-tag --title 'OldGitHub v1.2.1' --notes-file notes.md oldgithub-v1.2.1.zip oldgithub-v1.2.1-firefox.xpi SHA256SUMS.txt
+          gh release create v1.2.2 --verify-tag --title 'OldGitHub v1.2.2' --notes-file notes.md oldgithub-v1.2.2.zip oldgithub-v1.2.2-firefox.xpi SHA256SUMS.txt
